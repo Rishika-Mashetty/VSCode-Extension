@@ -1,0 +1,13 @@
+# Node.js
+node_modules/
+out/
+dist/
+.vscode/
+.DS_Store
+*.vsix
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
