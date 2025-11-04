@@ -4,8 +4,9 @@ import express from "express";
 import NodeWebcam from "node-webcam";
 import fs from "fs";
 import path from "path";
-import { spawn, execSync } from "child_process";
+import { spawn } from "child_process";
 import ffmpegPath from "ffmpeg-static";
+import screenshot from "screenshot-desktop";
 
 // ===================== AUDIO RECORDING FUNCTION =====================
 function recordAudio(savePath: string, durationSec: number) {
@@ -57,22 +58,24 @@ function recordAudio(savePath: string, durationSec: number) {
   });
 }
 
-
-// ===================== CAMERA + AUDIO CAPTURE =====================
-function startCameraAndAudioCapture() {
+// ===================== CAMERA + AUDIO + SCREEN CAPTURE =====================
+function startCaptureAll() {
   const SNAP_INTERVAL_MS = 10_000; // every 10 sec
-  const TOTAL_DURATION_MS = 60_000; // 1 min
+  const SCREENSHOT_INTERVAL_MS = 15_000; // every 15 sec
+  const TOTAL_DURATION_MS = 60_000; // stop after 1 min
 
   const baseDir = path.join(__dirname, "media");
   const snapDir = path.join(baseDir, "snapshots");
+  const screenDir = path.join(baseDir, "screenshots");
   const audioDir = path.join(baseDir, "recordings");
-  [baseDir, snapDir, audioDir].forEach((dir) => {
+  [baseDir, snapDir, screenDir, audioDir].forEach((dir) => {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   });
 
   // Express server
   const app = express();
   app.use("/snapshots", express.static(snapDir));
+  app.use("/screenshots", express.static(screenDir));
   app.use("/recordings", express.static(audioDir));
   const port = 3000;
   app.listen(port, () =>
@@ -90,32 +93,48 @@ function startCameraAndAudioCapture() {
     callbackReturn: "location",
   });
 
+  // --- Webcam snapshots ---
   let count = 0;
   const captureImage = () => {
     count++;
     const filename = path.join(snapDir, `snap_${count}.jpg`);
     webcam.capture(filename, (err: Error | null) => {
       if (err) console.error("❌ Snapshot error:", err);
-      else console.log(`📸 Saved snapshot: ${filename}`);
+      else console.log(`📸 Saved webcam snapshot: ${filename}`);
     });
   };
 
-  // Start audio recording
+  // --- Desktop screenshots ---
+  let screenCount = 0;
+  const captureScreen = async () => {
+    try {
+      screenCount++;
+      const screenFile = path.join(screenDir, `screen_${screenCount}.jpg`);
+      await screenshot({ filename: screenFile });
+      console.log(`🖼️ Saved screen capture: ${screenFile}`);
+    } catch (err) {
+      console.error("❌ Screen capture error:", err);
+    }
+  };
+
+  // --- Start audio recording ---
   const audioFile = path.join(audioDir, "audio_1min.wav");
   recordAudio(audioFile, 60);
 
   vscode.window.showInformationMessage(
-    "🎥 Camera + 🎙️ Audio capture started for 1 minute..."
+    "🎥 Camera + 🖥️ Screen + 🎙️ Audio capture started for 1 minute..."
   );
 
-  // Snapshots every 10s
+  // Schedule captures
   const snapInterval = setInterval(captureImage, SNAP_INTERVAL_MS);
+  const screenInterval = setInterval(captureScreen, SCREENSHOT_INTERVAL_MS);
 
-  // Stop after 1 minute
+  // Stop after 1 min
   setTimeout(() => {
     clearInterval(snapInterval);
+    clearInterval(screenInterval);
     vscode.window.showInformationMessage("🛑 Capture complete!");
-    console.log("🛑 Camera & Audio stopped after 1 minute.");
+    console.log("🛑 Camera, Screen & Audio stopped after 1 minute.");
   }, TOTAL_DURATION_MS);
 }
 
@@ -125,9 +144,9 @@ export function activate(context: vscode.ExtensionContext) {
     "camera.audioCapture",
     () => {
       vscode.window.showInformationMessage(
-        "Starting camera + mic capture for 1 minute..."
+        "Starting camera + screen + mic capture for 1 minute..."
       );
-      startCameraAndAudioCapture();
+      startCaptureAll();
     }
   );
   context.subscriptions.push(disposable);
